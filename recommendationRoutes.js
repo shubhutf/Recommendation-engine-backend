@@ -47,7 +47,7 @@ router.get("/:productId", async (req, res, next) => {
       productSnapshot: snapshot(row.product), sourceSnapshot: snapshot(sourceProduct),
     })), explained.map(row => ({ sourceProductId: sourceProduct._id, recommendedProductId: new mongoose.Types.ObjectId(String(row.productId)),
       recommendationScore: row.score, reason: row.explanation, engine, modelVersion, createdAt: timestamp, source: "real" })));
-    return res.json({ sourceProductId: String(sourceProduct._id), requestId, engine, modelVersion, fallbackReason: ml.reason || null, recommendations: explained });
+    return res.json({ sourceProductId: String(sourceProduct._id), requestId, engine, modelVersion, fallbackReason: ml.reason || null, personalization: ml.progress || null, recommendations: explained });
   } catch (error) { return next(error); }
 });
 module.exports = router;

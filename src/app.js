@@ -11,6 +11,8 @@ const analyticsRoutes = require("../analytics/analyticsRoutes");
 
 // Create Express application
 const app = express();
+// Behind a proxy (Caddy on EC2), rate limits must see the visitor's address, not the proxy's.
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || 0);
 const { optionalAuth } = require("./middlewares/auth.middleware");
 
 // Recommendation routes import kar rahe hain.

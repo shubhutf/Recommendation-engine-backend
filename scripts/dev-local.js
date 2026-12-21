@@ -27,7 +27,7 @@ async function main() {
     await User.create({ email: process.env.ADMIN_EMAIL, passwordHash: await hashPassword(process.env.ADMIN_PASSWORD), role: "admin" });
     console.log("Local admin provisioned from ADMIN_EMAIL/ADMIN_PASSWORD.");
   }
-  server = app.listen(Number(process.env.PORT) || 5000, "127.0.0.1", () => console.log("Disposable demo API: http://localhost:5000/api/v1 — 128 simulated catalog products; register a customer in the UI. Data resets on exit."));
+  server = app.listen(Number(process.env.PORT) || 5000, "127.0.0.1", () => console.log("Disposable demo API: http://localhost:5000/api/v1 — 128 sample products; register a customer in the UI. Data resets on exit."));
 }
 async function stop() {
   if (server) await new Promise(resolve => server.close(resolve));
