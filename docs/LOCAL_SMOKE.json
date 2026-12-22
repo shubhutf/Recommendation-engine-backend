@@ -1,23 +1,24 @@
 {
-  "ran_at": "2026-10-16T16:30:28.070Z",
-  "environment": "disposable-demo; automated QA only",
-  "model_version": "v1-f196f47d",
+  "ran_at": "2026-12-22T00:07:11.855Z",
+  "environment": "local stack; automated QA only",
+  "model_version": "v2-6a67bb3b",
+  "event_store": "dynamodb",
   "anonymous_engine": "rules",
   "cold_start_engine": "rules",
   "warm_engine": "ml",
   "distinct_clicked_products": 6,
   "recommendations": [
     {
-      "productId": "2f8e162a64c61e2652fc01f3",
-      "modelScore": 0.02281772531569004
+      "productId": "b81bd38faa85da422b9d95f7",
+      "modelScore": 2.677323818206787
     },
     {
-      "productId": "3cdc9a5526a4eb4c3f4a2534",
-      "modelScore": 0.015860842540860176
+      "productId": "493ccafb2f21546d87fc6840",
+      "modelScore": 2.6719627380371094
     },
     {
-      "productId": "2dde966fddb0671f3c8b9818",
-      "modelScore": 0.012605639174580574
+      "productId": "15264bf82fab570a05c92171",
+      "modelScore": 2.594414472579956
     }
   ],
   "checks": [

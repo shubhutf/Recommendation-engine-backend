@@ -134,9 +134,9 @@ test("an actual slow HTTP scorer hits the configured deadline", async () => {
 test("ML insights uses actual saved metadata", async () => {
   const response = await request(app).get("/api/v1/ml/insights");
   assert.equal(response.status, 200);
-  assert.equal(response.body.training_source, "simulated");
+  assert.equal(response.body.training_source, "real");
   assert.equal(response.body.features.length, 13);
-  assert.ok(response.body.metrics.requests > 0);
+  assert.ok(response.body.evaluation.metrics.requests > 0);
 });
 test("recommendation responses do not wait for impression persistence", async () => {
   const originalInsert = Event.insertMany;

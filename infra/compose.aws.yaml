@@ -1,0 +1,19 @@
+# Runs on the EC2 instance. Values come from /opt/restock/.env, written by the CloudFormation user data.
+name: restock
+services:
+  api:
+    image: restock-api
+    restart: unless-stopped
+    env_file: /opt/restock/.env
+    environment: { ML_SERVICE_URL: "http://ranker:8000", EVENT_STORE: dynamodb, TRUST_PROXY: "1", PORT: "5000" }
+  ranker:
+    image: restock-ranker
+    restart: unless-stopped
+    env_file: /opt/restock/ranker.env
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    env_file: /opt/restock/site.env
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+volumes: { caddy: {} }

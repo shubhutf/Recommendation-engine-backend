@@ -3,14 +3,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { once } = require("node:events");
 const mongoose = require("mongoose");
-const Event = require("../src/models/event.model");
+const { eventStore } = require("../src/stores");
 async function main() {
-  if (!process.env.MONGODB_URI) throw new Error("Set MONGODB_URI");
-  await mongoose.connect(process.env.MONGODB_URI, { dbName: "recommendation_engine" });
+  const mongo = eventStore().name === "mongodb";
+  if (mongo && !process.env.MONGODB_URI) throw new Error("Set MONGODB_URI");
+  if (mongo) await mongoose.connect(process.env.MONGODB_URI, { dbName: "recommendation_engine" });
   const output = path.resolve("ml-service/data/real-events.jsonl");
   const stream = fs.createWriteStream(output, { flags: "wx" });
   let rows = 0;
-  for await (const row of Event.find({ source: "real", userId: { $ne: null }, productSnapshot: { $exists: true } }).sort({ timestamp: 1 }).lean().cursor()) {
+  for await (const row of eventStore().exportEvents()) {
     // No email/password is exported. IDs remain pseudonymous personal data; keep local.
     if (!stream.write(JSON.stringify(row) + "\n")) await once(stream, "drain");
     rows++;

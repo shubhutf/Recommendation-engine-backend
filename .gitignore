@@ -24,3 +24,9 @@ ml-service/data/users.json
 ml-service/data/examples.csv
 ml-service/data/real-*.json*
 .local/
+ml-service/data/raw/
+ml-service/data/real-*.jsonl
+ml-service/v1_simulated/.cache/
+ml-service/v1_simulated/data/events.jsonl
+ml-service/v1_simulated/data/users.json
+ml-service/v1_simulated/data/examples.csv

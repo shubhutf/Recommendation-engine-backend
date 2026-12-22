@@ -17,6 +17,12 @@ async function start() {
       console.log(`Server running on port ${PORT}`);
     });
 
+    // docker stop / redeploys: finish open requests and queued impressions before exiting.
+    process.once("SIGTERM", () => server.close(async () => {
+      await require("./src/services/event.service").drain();
+      process.exit(0);
+    }));
+
     server.on("error", (err) => {
       if (err.code === "EADDRINUSE") {
         const nextPort = Number(PORT) + 1;

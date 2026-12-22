@@ -15,6 +15,8 @@
     "smoke:local": "node scripts/smoke-local.js"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1195.0",
+    "@aws-sdk/lib-dynamodb": "^3.1195.0",
     "cors": "^2.8.6",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
@@ -22,11 +24,11 @@
     "helmet": "^8.2.0",
     "joi": "^18.2.3",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.8.4",
+    "mongoose": "^9.13.6",
     "morgan": "^1.11.0"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^11.3.0",
+    "mongodb-memory-server": "^12.1.0",
     "supertest": "^7.3.1"
   }
 }

@@ -1,50 +1,118 @@
 {
-  "limitation": "Simulated-data metrics are not evidence of real-user performance.",
+  "model_version": "v2-6a67bb3b",
+  "source": "real",
+  "limitation": "Real purchases from one US grocery retailer in 2017. Offline ranking of products recently sold in the same store; it does not prove that shoppers in this app would click or buy more.",
   "metrics": {
-    "all_negative_policy": "zero for all three metrics; all requests included",
-    "k": 3,
-    "ml": {
-      "ndcg_at_3": 0.2714433018934525,
-      "precision_at_3": 0.15307732772225144,
-      "recall_at_3": 0.3457390846922672
+    "requests": 6808,
+    "households": 1531,
+    "engines": {
+      "model": {
+        "ndcg_at_3": 0.7359871645240895,
+        "hit_at_3": 0.8578143360752056,
+        "mrr": 0.7312149735871804
+      },
+      "random": {
+        "ndcg_at_3": 0.3393398641159315,
+        "hit_at_3": 0.48927732079905994,
+        "mrr": 0.39202850088839086
+      },
+      "cheapest": {
+        "ndcg_at_3": 0.3719055980899942,
+        "hit_at_3": 0.5304054054054054,
+        "mrr": 0.4127195476628801
+      },
+      "rules": {
+        "ndcg_at_3": 0.39145924814194777,
+        "hit_at_3": 0.5445064629847238,
+        "mrr": 0.4317227412883494
+      },
+      "most_popular": {
+        "ndcg_at_3": 0.5608368184861031,
+        "hit_at_3": 0.7134253819036428,
+        "mrr": 0.5732873773358345
+      },
+      "bought_before_then_popular": {
+        "ndcg_at_3": 0.7296851047499238,
+        "hit_at_3": 0.8556110458284372,
+        "mrr": 0.7231625079885345
+      }
     },
-    "ndcg_delta_95pct_bootstrap_ci": [
-      0.04204207243081836,
-      0.07476229248392191
-    ],
-    "requests": 1901,
-    "requests_with_positive": 1041,
-    "rules": {
-      "ndcg_at_3": 0.2131918311573337,
-      "precision_at_3": 0.12975626863054532,
-      "recall_at_3": 0.29186393126424687
+    "model_vs": {
+      "random": {
+        "ndcg_gain": 0.396647300408158,
+        "ci95": [
+          0.3846631080833029,
+          0.40919429046440914
+        ]
+      },
+      "cheapest": {
+        "ndcg_gain": 0.3640815664340953,
+        "ci95": [
+          0.35076293241551537,
+          0.37708042726073165
+        ]
+      },
+      "rules": {
+        "ndcg_gain": 0.34452791638214175,
+        "ci95": [
+          0.33159851903816995,
+          0.35702812056163724
+        ]
+      },
+      "most_popular": {
+        "ndcg_gain": 0.1751503460379864,
+        "ci95": [
+          0.16277390310722012,
+          0.18827606500763105
+        ]
+      },
+      "bought_before_then_popular": {
+        "ndcg_gain": 0.006302059774165859,
+        "ci95": [
+          0.002918068565014766,
+          0.009888150972590121
+        ]
+      }
+    },
+    "new_to_shopper": {
+      "requests": 2604,
+      "engines": {
+        "model": {
+          "ndcg_at_3": 0.49988555075576147,
+          "hit_at_3": 0.674347158218126,
+          "mrr": 0.5087051790373543
+        },
+        "random": {
+          "ndcg_at_3": 0.3414646608443691,
+          "hit_at_3": 0.49500768049155147,
+          "mrr": 0.3883592086846218
+        },
+        "cheapest": {
+          "ndcg_at_3": 0.3915953036475821,
+          "hit_at_3": 0.5422427035330261,
+          "mrr": 0.42858263622224924
+        },
+        "rules": {
+          "ndcg_at_3": 0.40002116037520646,
+          "hit_at_3": 0.5579877112135176,
+          "mrr": 0.4334149445664082
+        },
+        "most_popular": {
+          "ndcg_at_3": 0.5561353378292773,
+          "hit_at_3": 0.7104454685099847,
+          "mrr": 0.5641862606184435
+        },
+        "bought_before_then_popular": {
+          "ndcg_at_3": 0.4829045542368192,
+          "hit_at_3": 0.6589861751152074,
+          "mrr": 0.49325803602707907
+        }
+      }
     }
   },
-  "model_version": "v1-f196f47d",
-  "scope": "Reranking the same six actually shown in-stock same-category candidates. Not a whole-catalog or counterfactual policy evaluation.",
-  "source": "simulated",
-  "split": {
-    "discarded_boundary_rows": 1266,
-    "embargo_hours": 24,
-    "test": {
-      "end": "2026-08-28T23:53:23.991698Z",
-      "requests": 1901,
-      "rows": 11406,
-      "start": "2026-08-11T05:10:05.559944Z"
-    },
-    "test_start": "2026-08-11T05:10:05.559944Z",
-    "train": {
-      "end": "2026-07-23T09:22:49.093805Z",
-      "requests": 5600,
-      "rows": 33600,
-      "start": "2026-06-01T00:11:05.348135Z"
-    },
-    "validation": {
-      "end": "2026-08-10T04:25:57.191024Z",
-      "requests": 1789,
-      "rows": 10734,
-      "start": "2026-07-24T09:30:08.979461Z"
-    },
-    "validation_start": "2026-07-24T09:30:08.979461Z"
+  "ablation_ndcg_at_3": {
+    "without purchase history": 0.5756493280669018,
+    "without popularity": 0.6913112881386428,
+    "without price": 0.7348899471390399
   }
 }
