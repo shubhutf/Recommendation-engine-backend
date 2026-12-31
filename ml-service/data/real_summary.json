@@ -1,0 +1,20 @@
+{
+  "source": "real",
+  "name": "The Complete Journey (dunnhumby / 84.51)",
+  "origin": "https://github.com/bradleyboehmke/completejourney/raw/master/data/",
+  "transactions": 926742,
+  "households": 2458,
+  "products": 29528,
+  "stores": 409,
+  "start": "2017-01-01T12:10:28Z",
+  "end": "2018-01-01T04:01:20Z",
+  "switch_requests": 34020,
+  "examples": 260530,
+  "filtering": {
+    "repeat_purchases": 185200,
+    "switches": 212676,
+    "too_few_options": 131850,
+    "choice_not_seen_on_shelf": 46806
+  },
+  "median_options": 7.0
+}

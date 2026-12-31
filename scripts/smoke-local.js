@@ -1,5 +1,5 @@
 // Exercise the actual Node → FastAPI → saved XGBoost model path using real HTTP.
-// Refuses connected databases: these generated QA interactions belong only in the disposable demo.
+// Creates a throwaway account and clicks, so use it only on a local demo stack.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const { randomBytes } = require("node:crypto");
@@ -12,7 +12,8 @@ async function call(url, body) {
   return data;
 }
 async function main() {
-  assert.equal((await call("/health")).dataMode, "disposable-demo", "Only run against npm run dev:local");
+  // This script only ever calls 127.0.0.1. Run it against `docker compose up` or `npm run dev:local`, never a shared database.
+  await call("/health");
   const products = (await call("/products?limit=200")).data.products;
   const anonymous = await call(`/recommendations/${products[0]._id}`);
   assert.equal(anonymous.fallbackReason, "anonymous");
@@ -39,7 +40,8 @@ async function main() {
   assert.equal(warm.modelVersion, insights.version);
   const summary = await call("/analytics/summary");
   assert.ok(summary.interactions.totals.CLICK >= clicked.size);
-  const report = { ran_at: new Date().toISOString(), environment: "disposable-demo; automated QA only", model_version: warm.modelVersion,
+  assert.equal(cold.personalization.needed, 5);
+  const report = { ran_at: new Date().toISOString(), environment: "local stack; automated QA only", model_version: warm.modelVersion, event_store: summary.interactions.store,
     anonymous_engine: anonymous.engine, cold_start_engine: cold.engine, warm_engine: warm.engine,
     distinct_clicked_products: clicked.size, recommendations: warm.recommendations.map(r => ({ productId: r.productId, modelScore: r.modelScore })),
     checks: ["registration", "anonymous rules", "authenticated cold start", "attributed clicks", "actual Python scoring", "stock/category filters", "feedback", "artifact API", "real-event analytics"] };

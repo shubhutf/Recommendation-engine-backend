@@ -1,58 +1,82 @@
-"""The SAME point-in-time features are used for training and HTTP scoring."""
+"""One feature function, used for both training and live scoring.
+
+Every feature is a ratio, share, rank or log difference. None depends on the currency or on
+how many events a shop has, because the model is trained on one retailer and served on another.
+"""
 import math
-from collections import defaultdict, deque
-from common import FEATURES, WEIGHTS, timestamp
+from collections import defaultdict
+from common import DAY, FEATURES, WEIGHTS, timestamp
 
-DAY = 86400
+NAN = float("nan")
 
-def features_for(source, candidate, as_of, history, global_stats, embeddings):
-    now = timestamp(as_of)
-    # No impression/outcome at or after prediction time can become a feature.
-    history = [e for e in history if e.get("eventType") in WEIGHTS and timestamp(e["timestamp"]) < now][-1000:]
-    total, category, brand, logs = 0, 0, 0, []
-    for event in history:
-        product = event.get("productSnapshot")
-        if not product:
-            continue
-        weight = WEIGHTS[event["eventType"]]
-        total += weight
-        category += weight * (product.get("category") == candidate["category"])
-        brand += weight * (product.get("brand") == candidate["brand"])
-        logs.extend([math.log1p(float(product["price"]))] * weight)
-    log_price = math.log1p(float(candidate["price"]))
-    fit = math.exp(-abs(log_price - sum(logs) / len(logs))) if logs else 0.5
-    stats = global_stats.get(str(candidate["_id"]), {})
-    age = (now - timestamp(candidate["createdAt"])) / DAY if candidate.get("createdAt") else 0
-    if age < 0:
-        raise ValueError("Product snapshot created after prediction time")
-    values = [float(source["category"] == candidate["category"]), embeddings.cosine(source, candidate),
-        abs(float(candidate["price"]) - float(source["price"])), float(candidate["price"]) / max(float(source["price"]), 1),
-        float(candidate["rating"]) / 5, math.log1p(stats.get("recent", 0) + stats.get("previous", 0)),
-        float(candidate.get("availableQuantity", 0) > 0), float(source["brand"] == candidate["brand"]),
-        category / total if total else 0, brand / total if total else 0, fit, age,
-        (stats.get("recent", 0) - stats.get("previous", 0)) / 7]
-    if not all(math.isfinite(value) for value in values):
-        raise ValueError("Non-finite feature")
-    return dict(zip(FEATURES, values))
 
-class HistoryState:
+class Profile:
+    """What a shopper has done so far. Training adds events as time passes; serving replays them."""
+
     def __init__(self):
-        self.users = defaultdict(lambda: deque(maxlen=1000))
-        self.products = defaultdict(deque)
+        self.brands = defaultdict(float)
+        self.total = 0.0
+        self.categories = {}
 
-    def observe(self, event):
-        if event["eventType"] in WEIGHTS:
-            self.users[str(event["userId"])].append(event)
-            self.products[str(event["productId"])].append((timestamp(event["timestamp"]), WEIGHTS[event["eventType"]]))
+    def add(self, product_id, category, brand, price, when, weight):
+        self.brands[brand] += weight
+        self.total += weight
+        c = self.categories.setdefault(category, {"total": 0.0, "log_price": 0.0, "brands": defaultdict(float),
+                                                  "products": defaultdict(float), "last": {}})
+        c["total"] += weight
+        c["log_price"] += weight * math.log(max(price, 0.01))
+        c["brands"][brand] += weight
+        c["products"][product_id] += weight
+        c["last"][product_id] = max(when, c["last"].get(product_id, when))
 
-    def stats(self, ids, as_of):
-        now = timestamp(as_of)
-        result = {}
-        for pid in ids:
-            queue = self.products[str(pid)]
-            while queue and queue[0][0] < now - 14 * DAY:
-                queue.popleft()
-            result[str(pid)] = {
-                "recent": sum(weight for time, weight in queue if now - 7 * DAY <= time < now),
-                "previous": sum(weight for time, weight in queue if now - 14 * DAY <= time < now - 7 * DAY)}
-        return result
+    @classmethod
+    def from_history(cls, history, now):
+        profile = cls()
+        for event in history:
+            product, weight = event.get("productSnapshot"), WEIGHTS.get(event.get("eventType"))
+            when = timestamp(event["timestamp"])
+            # Strictly earlier only: nothing from the prediction moment onwards may leak in.
+            if product and weight and when < now:
+                profile.add(str(product["_id"]), product["category"], product["brand"], float(product["price"]), when, weight)
+        return profile
+
+
+def ranks(values):
+    """Average rank scaled to 0..1, so slates of different sizes are comparable."""
+    n = len(values)
+    if n == 1:
+        return [0.5]
+    ordered = sorted(values)
+    first, count = {}, defaultdict(int)
+    for i, v in enumerate(ordered):
+        first.setdefault(v, i)
+        count[v] += 1
+    return [(first[v] + (count[v] - 1) / 2) / (n - 1) for v in values]
+
+
+def slate_features(source, candidates, profile, stats, now):
+    """source/candidates: dicts with _id, brand, category, price. stats: id -> (last 7 days, 7 days before)."""
+    source_log = math.log(max(float(source["price"]), 0.01))
+    logs = [math.log(max(float(c["price"]), 0.01)) for c in candidates]
+    recent_previous = [stats.get(str(c["_id"]), (0, 0)) for c in candidates]
+    popularity = [a + b for a, b in recent_previous]
+    total_popularity = sum(popularity)
+    price_ranks, popularity_ranks = ranks(logs), ranks(popularity)
+    mine = profile.categories.get(source["category"])
+    usual = mine["log_price"] / mine["total"] if mine else source_log
+    rows = []
+    for i, c in enumerate(candidates):
+        pid, brand = str(c["_id"]), c["brand"]
+        last = mine["last"].get(pid) if mine else None
+        recent, previous = recent_previous[i]
+        rows.append([
+            logs[i] - source_log, abs(logs[i] - source_log), price_ranks[i], float(brand == source["brand"]),
+            mine["brands"].get(brand, 0.0) / mine["total"] if mine else 0.0,
+            profile.brands.get(brand, 0.0) / profile.total if profile.total else 0.0,
+            abs(logs[i] - usual),
+            mine["products"].get(pid, 0.0) / mine["total"] if mine else 0.0,
+            float(last is not None), (now - last) / DAY if last is not None else NAN,
+            popularity[i] / total_popularity if total_popularity else 1 / len(candidates),
+            popularity_ranks[i], (recent - previous) / (popularity[i] + 1)])
+    assert not rows or len(rows[0]) == len(FEATURES)
+    return rows

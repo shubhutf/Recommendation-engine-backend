@@ -10,28 +10,19 @@ function buildFallbackExplanation(sourceProduct, recommendedProduct, breakdown) 
 
   const parts = [];
 
-  if (sourceProduct.category === recommendedProduct.category) {
-    parts.push(`same category (${recommendedProduct.category})`);
-  }
-
+  if (sourceProduct.category === recommendedProduct.category) parts.push(`Also ${recommendedProduct.category.toLowerCase()}`);
   if (typeof sourceProduct.price === "number" && typeof recommendedProduct.price === "number") {
-    const priceDiff = Math.abs(recommendedProduct.price - sourceProduct.price);
-    parts.push(`a price difference of ₹${priceDiff.toFixed(2)}`);
+    const gap = recommendedProduct.price - sourceProduct.price;
+    parts.push(gap ? `₹${Math.abs(gap).toFixed(2)} ${gap < 0 ? "cheaper" : "more"}` : "the same price");
   }
-
-  if (typeof recommendedProduct.rating === "number") {
-    parts.push(`rating ${recommendedProduct.rating}/5`);
-  }
-
-  if (breakdown && breakdown.inventoryScore === 1) {
-    parts.push("in stock");
-  }
+  if (typeof recommendedProduct.rating === "number") parts.push(`rated ${recommendedProduct.rating}/5`);
+  parts.push(breakdown?.inventoryScore === 1 ? "in stock" : "currently out of stock");
 
   if (parts.length === 0) {
     return "Recommended based on overall product similarity.";
   }
 
-  return `Alternative with ${parts.join(", ")}.`;
+  return `${parts.join(", ")}.`;
 }
 
 function safeJsonParse(text) {

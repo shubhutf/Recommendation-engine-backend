@@ -1,0 +1,29 @@
+name: Tests
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local
+        ports: ["8001:8000"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+        env: { DYNAMODB_ENDPOINT: "http://127.0.0.1:8001" }
+  ranker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: ml-service/requirements-train.txt }
+      - run: pip install -r requirements-train.txt
+        working-directory: ml-service
+      - run: python -m pytest -q test_ranker.py
+        working-directory: ml-service

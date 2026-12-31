@@ -1,0 +1,120 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Restock - one EC2 server, a DynamoDB event table and an S3 model bucket
+Parameters:
+  InstanceType: { Type: String, Default: t3.micro }
+  RepoUrl: { Type: String, Default: "https://github.com/shubhutf/Recommendation-engine-backend.git" }
+  Branch: { Type: String, Default: main, AllowedPattern: "[A-Za-z0-9._/-]+" }
+  CorsOrigin: { Type: String, Default: "https://recommendation-engine-frontend-kappa.vercel.app" }
+  VpcId: { Type: "AWS::EC2::VPC::Id" }
+  SubnetId: { Type: "AWS::EC2::Subnet::Id", Description: A public subnet of the VPC }
+  Ami: { Type: "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>", Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 }
+Resources:
+  Models:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration: { Status: Enabled }
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+  Events:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: ts, AttributeType: S }
+        - { AttributeName: signalUser, AttributeType: S }
+        - { AttributeName: signalProduct, AttributeType: S }
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      GlobalSecondaryIndexes:
+        - IndexName: byUser
+          KeySchema: [{ AttributeName: signalUser, KeyType: HASH }, { AttributeName: ts, KeyType: RANGE }]
+          Projection: { ProjectionType: INCLUDE, NonKeyAttributes: [eventType, productSnapshot] }
+        - IndexName: byProduct
+          KeySchema: [{ AttributeName: signalProduct, KeyType: HASH }, { AttributeName: ts, KeyType: RANGE }]
+          Projection: { ProjectionType: INCLUDE, NonKeyAttributes: [eventType] }
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: restock
+          PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"]
+                Resource: [!GetAtt Events.Arn, !Sub "${Events.Arn}/index/*"]
+              - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Models.Arn}/models/*" }
+              - { Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/restock/*" }
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref Role] }
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web traffic only. No SSH - use Session Manager.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+  Address: { Type: AWS::EC2::EIP, Properties: { Domain: vpc } }
+  AddressLink:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Server }
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Ami
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref Profile
+      NetworkInterfaces: [{ DeviceIndex: "0", AssociatePublicIpAddress: true, SubnetId: !Ref SubnetId, GroupSet: [!Ref Firewall] }]
+      # Hop limit 2 lets containers reach the instance role; IMDSv2 tokens stay mandatory.
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 2 }
+      CreditSpecification: { CPUCredits: standard }
+      BlockDeviceMappings: [{ DeviceName: /dev/xvda, Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true } }]
+      Tags: [{ Key: Name, Value: restock }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          dd if=/dev/zero of=/swap bs=1M count=2048 && chmod 600 /swap && mkswap /swap && swapon /swap && echo '/swap none swap sw 0 0' >> /etc/fstab
+          dnf install -y docker git
+          systemctl enable --now docker
+          mkdir -p /usr/local/lib/docker/cli-plugins /opt/restock
+          curl -fsSL https://github.com/docker/compose/releases/download/v2.39.2/docker-compose-linux-x86_64 -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+          cd /opt/restock
+          umask 077
+          MONGO=$(aws ssm get-parameter --region ${AWS::Region} --name /restock/MONGODB_URI --with-decryption --query Parameter.Value --output text)
+          TOKEN=$(openssl rand -hex 32)
+          cat > .env <<ENV
+          NODE_ENV=production
+          MONGODB_URI=$MONGO
+          JWT_SECRET=$(openssl rand -hex 48)
+          ML_SERVICE_TOKEN=$TOKEN
+          CORS_ORIGIN=${CorsOrigin}
+          AWS_REGION=${AWS::Region}
+          DYNAMODB_TABLE=${Events}
+          ENV
+          cat > ranker.env <<ENV
+          ENVIRONMENT=production
+          ML_SERVICE_TOKEN=$TOKEN
+          AWS_DEFAULT_REGION=${AWS::Region}
+          MODEL_BUCKET=${Models}
+          ENV
+          echo "SITE_HOST=$(echo ${Address} | tr . -).sslip.io" > site.env
+          umask 022
+          git clone --depth 1 --branch ${Branch} ${RepoUrl} app
+          docker build -t restock-api app
+          docker build -t restock-ranker app/ml-service
+          docker compose -f app/infra/compose.aws.yaml up -d
+Outputs:
+  Ip: { Value: !Ref Address }
+  ModelBucket: { Value: !Ref Models }
+  EventTable: { Value: !Ref Events }
+  InstanceId: { Value: !Ref Server }

@@ -1,0 +1,34 @@
+# The whole backend on your laptop: docker compose up --build
+# The values below are throwaway local ones. Nothing here talks to AWS or Atlas.
+name: restock
+x-api: &api
+  build: .
+  image: restock-api
+  environment: &env
+    MONGODB_URI: mongodb://mongo:27017/recommendation_engine
+    EVENT_STORE: dynamodb
+    DYNAMODB_ENDPOINT: http://dynamodb:8000
+    DYNAMODB_TABLE: restock-events
+    AWS_REGION: ap-south-1
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+    JWT_SECRET: local-only-secret-never-use-this-anywhere-else
+    ML_SERVICE_URL: http://ranker:8000
+    CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+services:
+  mongo:
+    image: mongo:8
+    healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"], interval: 5s, retries: 20 }
+  dynamodb:
+    image: amazon/dynamodb-local
+  ranker:
+    build: ./ml-service
+    image: restock-ranker
+  seed:
+    <<: *api
+    command: ["node", "scripts/seed-demo.js"]
+    depends_on: { mongo: { condition: service_healthy }, dynamodb: { condition: service_started } }
+  api:
+    <<: *api
+    ports: ["127.0.0.1:5000:5000"]
+    depends_on: { seed: { condition: service_completed_successfully }, ranker: { condition: service_started } }

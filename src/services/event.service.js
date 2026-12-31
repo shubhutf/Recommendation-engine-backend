@@ -1,7 +1,7 @@
-const Event = require("../models/event.model");
+const { eventStore } = require("../stores");
 
 // Bounded best-effort writes. A process crash can lose queued impressions; use a durable
-// queue before claiming exactly-once delivery. Outcome HTTP writes are acknowledged by Mongo.
+// queue before claiming exactly-once delivery. Outcome HTTP writes wait for the event store.
 let pending = 0;
 const active = new Set();
 let dropped = 0;
@@ -23,7 +23,7 @@ function snapshot(product, quantity = product.availableQuantity ?? 0) {
 }
 function logImpressions(db, impressions, legacy) {
   return enqueue(() => Promise.all([
-    Event.insertMany(impressions, { ordered: false }),
+    eventStore().insertImpressions(impressions),
     db.collection("recommendations").insertMany(legacy, { ordered: false }),
   ]));
 }

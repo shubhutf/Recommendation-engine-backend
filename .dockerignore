@@ -1,0 +1,10 @@
+.git
+node_modules
+.env*
+.local
+.venv
+docs
+test
+infra
+ml-service/data/raw
+ml-service/v1_simulated
